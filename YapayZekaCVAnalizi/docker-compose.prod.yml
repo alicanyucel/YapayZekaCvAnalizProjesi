@@ -1,0 +1,120 @@
+# Docker Compose - Production Configuration
+# Kullanım: docker-compose -f docker-compose.prod.yml up -d
+
+version: '3.8'
+
+services:
+  # SQL Server Database - Production
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: yapay-zeka-cv-sqlserver-prod
+    environment:
+      ACCEPT_EULA: "Y"
+      SA_PASSWORD: "${DB_SA_PASSWORD}"
+      MSSQL_PID: Enterprise
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver_prod_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P ${DB_SA_PASSWORD} -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - yapay-zeka-prod-network
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+        reservations:
+          cpus: '1'
+          memory: 2G
+
+  # Ollama AI Service - Production
+  ollama:
+    image: ollama/ollama:latest
+    container_name: yapay-zeka-cv-ollama-prod
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: 5m
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_prod_data:/root/.ollama
+    command: serve
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks:
+      - yapay-zeka-prod-network
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: '4'
+          memory: 8G
+        reservations:
+          cpus: '2'
+          memory: 4G
+
+  # ASP.NET Core Web API - Production
+  webapi:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: yapay-zeka-cv-webapi-prod
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:5193;https://+:7054
+      ConnectionStrings__SqlServer: "${DATABASE_CONNECTION_STRING}"
+      Ollama__BaseUrl: "http://ollama:11434"
+      Ollama__Model: "${OLLAMA_MODEL}"
+      Ollama__TimeoutSeconds: "60"
+      Jwt__Issuer: "${JWT_ISSUER}"
+      Jwt__Audience: "${JWT_AUDIENCE}"
+      Jwt__SecretKey: "${JWT_SECRET_KEY}"
+    ports:
+      - "5193:5193"
+      - "7054:7054"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    networks:
+      - yapay-zeka-prod-network
+    restart: always
+    deploy:
+      replicas: 1
+      update_config:
+        parallelism: 1
+        delay: 10s
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5193/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  sqlserver_prod_data:
+    driver: local
+  ollama_prod_data:
+    driver: local
+
+networks:
+  yapay-zeka-prod-network:
+    driver: bridge

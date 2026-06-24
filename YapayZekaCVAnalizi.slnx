@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="YapayZekaCVAnalizi/YapayZekaCVAnalizi.Application/YapayZekaCVAnalizi.Application.csproj" />
+  <Project Path="YapayZekaCVAnalizi/YapayZekaCVAnalizi.Domain/YapayZekaCVAnalizi.Domain.csproj" />
+  <Project Path="YapayZekaCVAnalizi/YapayZekaCVAnalizi.Infrastructure/YapayZekaCVAnalizi.Infrastructure.csproj" />
+  <Project Path="YapayZekaCVAnalizi/YapayZekaCVAnalizi.WebAPI/YapayZekaCVAnalizi.WebAPI.csproj" />
+</Solution>

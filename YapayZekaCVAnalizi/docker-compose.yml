@@ -1,0 +1,76 @@
+version: '3.8'
+
+services:
+  # SQL Server Database
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: yapay-zeka-cv-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      SA_PASSWORD: "YourPassword123!"
+      MSSQL_PID: Developer
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P YourPassword123! -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - yapay-zeka-network
+
+  # Ollama AI Service
+  ollama:
+    image: ollama/ollama:latest
+    container_name: yapay-zeka-cv-ollama
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    command: serve
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - yapay-zeka-network
+
+  # ASP.NET Core Web API
+  webapi:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: yapay-zeka-cv-webapi
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:5193;https://+:7054
+      ConnectionStrings__SqlServer: "Server=sqlserver,1433;Database=YapayZekaCVAnaliziDb;User Id=sa;Password=YourPassword123!;Encrypt=True;Trust Server Certificate=True;"
+      Ollama__BaseUrl: "http://ollama:11434"
+      Ollama__Model: "llama3.2"
+      Ollama__TimeoutSeconds: "60"
+    ports:
+      - "5193:5193"
+      - "7054:7054"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    volumes:
+      - ./YapayZekaCVAnalizi:/app
+    networks:
+      - yapay-zeka-network
+
+volumes:
+  sqlserver_data:
+  ollama_data:
+
+networks:
+  yapay-zeka-network:
+    driver: bridge

@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Yapay Zeka Destekli Akıllı CV Skorlama</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; background: #f5f7fb; color: #14213d; }
+        .container { max-width: 1080px; margin: 0 auto; padding: 24px; }
+        .card { background: white; border-radius: 16px; padding: 24px; box-shadow: 0 10px 25px rgba(0,0,0,.08); margin-bottom: 24px; }
+        h1 { margin-top: 0; }
+        .upload-box { border: 2px dashed #5b7cfa; padding: 24px; border-radius: 12px; text-align: center; background: #f8faff; }
+        .upload-drop { padding: 20px; border: 2px dashed #5b7cfa; border-radius: 12px; background: #f8faff; text-align: center; cursor: pointer; transition: all 0.3s; }
+        .upload-drop:hover { background: #f0f4ff; border-color: #3d5a80; }
+        .upload-drop.drag-over { background: #e8f0ff; border-color: #3d5a80; }
+        input[type="file"] { margin: 12px 0; }
+        button { background: #5b7cfa; color: white; border: none; padding: 12px 18px; border-radius: 8px; cursor: pointer; font-weight: 600; margin-right: 8px; }
+        button:disabled { opacity: .6; cursor: not-allowed; }
+        button:hover:not(:disabled) { background: #3d5a80; }
+        button.danger { background: #ff6b6b; }
+        button.danger:hover:not(:disabled) { background: #cc5555; }
+        .file-list { margin-top: 16px; }
+        .file-item { display: flex; align-items: center; justify-content: space-between; padding: 12px; background: #f5f7fb; border-radius: 8px; margin-bottom: 8px; }
+        .file-info { display: flex; align-items: center; flex: 1; }
+        .file-icon { color: #5b7cfa; margin-right: 12px; font-size: 20px; }
+        .file-name { flex: 1; word-break: break-word; }
+        .file-size { color: #999; font-size: 12px; margin-left: 8px; }
+        .file-actions { display: flex; gap: 8px; }
+        .file-actions button { margin: 0; padding: 6px 12px; font-size: 12px; }
+        .result-list { display: grid; gap: 16px; }
+        .candidate { border: 1px solid #e6ebf4; border-radius: 12px; padding: 16px; background: #fafbfc; }
+        .candidate.top-candidate { border-color: #5b7cfa; background: #f0f4ff; }
+        .rank-badge { display: inline-block; background: #5b7cfa; color: white; padding: 4px 8px; border-radius: 4px; font-weight: bold; margin-right: 8px; }
+        .score-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 8px; }
+        .score-item { background: #f5f7fb; padding: 12px; border-radius: 8px; font-size: 14px; border-left: 4px solid #5b7cfa; }
+        .average-score { font-size: 18px; font-weight: bold; color: #5b7cfa; }
+        .spinner { display: none; margin-top: 12px; font-weight: 600; }
+        .status { margin-top: 12px; font-weight: 600; }
+        .file-count { display: inline-block; background: #5b7cfa; color: white; padding: 4px 8px; border-radius: 4px; margin-left: 8px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>Yapay Zeka Destekli Akıllı CV Skorlama ve Filtreleme Sistemi</h1>
+            <p>Birden fazla PDF CV dosyasını yükleyin, sistem onları ayrıştırıp yapay zeka tabanlı puanlama ile sıralasın.</p>
+            <div class="upload-box">
+                <div class="upload-drop" id="dropZone">
+                    <p style="margin-top: 0;">📁 <strong>Dosyaları sürükle bırak</strong> veya <strong>tıkla</strong></p>
+                    <p style="font-size: 12px; color: #999; margin: 0;">PDF dosyaları kabul edilir</p>
+                </div>
+                <input id="files" type="file" multiple accept=".pdf" style="display: none;" />
+
+                <div id="fileList" class="file-list"></div>
+
+                <div style="margin-top: 16px;">
+                    <button id="analyzeBtn" type="button">Seçili Dosyaları Analiz Et</button>
+                    <button id="mockBtn" type="button">10 Mock CV Üret ve Analiz Et</button>
+                    <button id="clearBtn" type="button" class="danger">Seçimi Temizle</button>
+                </div>
+                <div id="spinner" class="spinner">Analiz yapılıyor, lütfen bekleyin...</div>
+                <div id="status" class="status"></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Sonuçlar</h2>
+            <div id="results" class="result-list"></div>
+        </div>
+    </div>
+
+    <script>
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const mockBtn = document.getElementById('mockBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const filesInput = document.getElementById('files');
+        const dropZone = document.getElementById('dropZone');
+        const fileList = document.getElementById('fileList');
+        const resultsContainer = document.getElementById('results');
+        const statusBox = document.getElementById('status');
+        const spinner = document.getElementById('spinner');
+
+        let selectedFiles = new DataTransfer();
+
+        const renderFileList = () => {
+            if (selectedFiles.items.length === 0) {
+                fileList.innerHTML = '';
+                return;
+            }
+
+            let html = '<h3>Seçilen Dosyalar <span class="file-count">' + selectedFiles.items.length + '</span></h3>';
+            for (let i = 0; i < selectedFiles.items.length; i++) {
+                const file = selectedFiles.items[i].getAsFile();
+                const sizeKB = (file.size / 1024).toFixed(2);
+                html += `
+                    <div class="file-item">
+                        <div class="file-info">
+                            <span class="file-icon">📄</span>
+                            <span class="file-name">${file.name}</span>
+                            <span class="file-size">${sizeKB} KB</span>
+                        </div>
+                        <div class="file-actions">
+                            <button type="button" class="danger" onclick="removeFile(${i})">Sil</button>
+                        </div>
+                    </div>
+                `;
+            }
+            fileList.innerHTML = html;
+        };
+
+        window.removeFile = (index) => {
+            const newFiles = new DataTransfer();
+            for (let i = 0; i < selectedFiles.items.length; i++) {
+                if (i !== index) {
+                    newFiles.items.add(selectedFiles.items[i].getAsFile());
+                }
+            }
+            selectedFiles = newFiles;
+            filesInput.files = selectedFiles.files;
+            renderFileList();
+        };
+
+       
+        dropZone.addEventListener('click', () => filesInput.click());
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drag-over');
+        });
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drag-over');
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+            handleFiles(e.dataTransfer.files);
+        });
+
+        filesInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+        });
+
+        const handleFiles = (files) => {
+            for (let file of files) {
+                if (file.type === 'application/pdf' || file.name.endsWith('.pdf')) {
+                    selectedFiles.items.add(file);
+                }
+            }
+            filesInput.files = selectedFiles.files;
+            renderFileList();
+        };
+
+        const setBusy = (busy) => {
+            analyzeBtn.disabled = busy;
+            mockBtn.disabled = busy;
+            clearBtn.disabled = busy;
+            spinner.style.display = busy ? 'block' : 'none';
+        };
+
+        const renderResults = (payload) => {
+            if (payload.topCandidates && payload.topCandidates.length > 0) {
+                const html = payload.topCandidates.map(candidate => `
+                    <div class="candidate ${candidate.rank <= 3 ? 'top-candidate' : ''}">
+                        <div style="display: flex; align-items: center; margin-bottom: 12px;">
+                            <span class="rank-badge">#${candidate.rank}</span>
+                            <h3 style="margin: 0;">${candidate.candidateName}</h3>
+                        </div>
+                        <p><strong>Özgeçmiş Adı:</strong> ${candidate.pdfFileName}</p>
+                        <p><strong>Genel Skor:</strong> <span class="average-score">${candidate.averageScore}/100</span></p>
+                        <p>${candidate.shortEvaluation}</p>
+                        <div class="score-grid">
+                            <div class="score-item"><strong>Eğitim:</strong> <span style="font-weight: bold; color: #5b7cfa;">${candidate.detailedScores.universityAndDepartment}</span></div>
+                            <div class="score-item"><strong>Yabancı dil:</strong> <span style="font-weight: bold; color: #5b7cfa;">${candidate.detailedScores.foreignLanguages}</span></div>
+                            <div class="score-item"><strong>Projeler:</strong> <span style="font-weight: bold; color: #5b7cfa;">${candidate.detailedScores.projects}</span></div>
+                            <div class="score-item"><strong>Staj:</strong> <span style="font-weight: bold; color: #5b7cfa;">${candidate.detailedScores.internships}</span></div>
+                            <div class="score-item"><strong>AI Bilgisi:</strong> <span style="font-weight: bold; color: #5b7cfa;">${candidate.detailedScores.aiCompetency}</span></div>
+                        </div>
+                    </div>
+                `).join('');
+                resultsContainer.innerHTML = html;
+            } else {
+                resultsContainer.innerHTML = '<p>Hiç aday bulunamadı.</p>';
+            }
+
+            statusBox.textContent = `${payload.processedCVCount || 0} CV işlendi.`;
+        };
+
+        const runAnalysis = async (request) => {
+            setBusy(true);
+            statusBox.textContent = '';
+            resultsContainer.innerHTML = '';
+
+            try {
+                const response = await fetch(request.url, request.options);
+                const payload = await response.json();
+                if (!response.ok) {
+                    throw new Error(payload.message || 'Analiz başarısız oldu.');
+                }
+
+                renderResults(payload);
+            } catch (error) {
+                statusBox.textContent = error.message;
+            } finally {
+                setBusy(false);
+            }
+        };
+
+        analyzeBtn.addEventListener('click', async () => {
+            if (selectedFiles.items.length === 0) {
+                statusBox.textContent = 'Lütfen en az bir PDF dosyası seçin.';
+                return;
+            }
+
+            const formData = new FormData();
+            for (let i = 0; i < selectedFiles.items.length; i++) {
+                formData.append('files', selectedFiles.items[i].getAsFile());
+            }
+
+            await runAnalysis({
+                url: '/api/cvanalysis/analyze',
+                options: {
+                    method: 'POST',
+                    body: formData
+                }
+            });
+        });
+
+        mockBtn.addEventListener('click', async () => {
+            await runAnalysis({
+                url: '/api/cvanalysis/mock',
+                options: {
+                    method: 'POST'
+                }
+            });
+        });
+
+        clearBtn.addEventListener('click', () => {
+            selectedFiles = new DataTransfer();
+            filesInput.value = '';
+            renderFileList();
+            statusBox.textContent = '';
+        });
+    </script>
+</body>
+</html>

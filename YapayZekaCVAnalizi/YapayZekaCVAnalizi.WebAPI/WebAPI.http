@@ -1,0 +1,6 @@
+@YapayZekaCVAnalizi.WebAPI_HostAddress = http://localhost:5193
+
+GET {{YapayZekaCVAnalizi.WebAPI_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

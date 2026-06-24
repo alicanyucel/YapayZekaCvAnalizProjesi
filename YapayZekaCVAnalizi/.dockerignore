@@ -1,0 +1,14 @@
+.git
+.gitignore
+.vs
+.vscode
+bin
+obj
+*.user
+*.suo
+.DS_Store
+node_modules
+dist
+*.log
+.env.local
+.env.*.local
